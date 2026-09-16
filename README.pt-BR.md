@@ -109,7 +109,8 @@ detalhe que o arquivo já não tem, e tratar o teto como meta fazia um 1080p de
 
 - **Limite do FAT32.** Pendrive de carro costuma ser FAT32, que não aceita arquivo
   de 4 GB ou mais. Se a conversão for estourar, o bitrate é reduzido e o motivo
-  aparece na lista.
+  aparece na lista. Vale também para o remux: um filme longo que passaria em
+  tudo mas não cabe no pendrive é reencodado em vez de copiado.
 - **Nomes de arquivo.** Remove acentos e os caracteres que o FAT32 rejeita, que é
   onde o aparelho costuma se perder.
 - **Reencode desnecessário.** Um arquivo que já está no formato certo é apenas

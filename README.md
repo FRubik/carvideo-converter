@@ -111,7 +111,9 @@ the ceiling as a target turned an 800 MB 1080p into a 1.1 GB 720p.
 
 - **FAT32 limit.** Car USB sticks are usually FAT32, which does not accept files
   of 4 GB or more. If the conversion would exceed it, the bitrate is reduced and
-  the reason shows up in the list.
+  the reason shows up in the list. This also applies to the remux: a long film
+  that passes every check but does not fit the stick is re-encoded instead of
+  copied.
 - **File names.** Strips accents and the characters FAT32 rejects, which is where
   the unit usually gets lost.
 - **Needless re-encodes.** A file that is already in the right format is only
