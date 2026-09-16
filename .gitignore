@@ -1,0 +1,37 @@
+# ambiente
+.venv/
+venv/
+.python-version
+
+# python
+__pycache__/
+*.py[cod]
+
+# editores e ferramentas
+.vscode/
+.idea/
+.ruff_cache/
+
+# saída do modo --cli — reproduzível a partir dos vídeos de entrada
+convertidos/
+
+# vídeos de teste e clipes de validação no carro — pesados, e cada um traz os
+# próprios; a receita que eles validaram está no README e no topo do .py
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+supported/
+not_supported/
+testes_carro/
+
+# material de referência de terceiros (manuais, capturas do aparelho, logos de
+# marca): usar localmente é uma coisa, distribuir junto com o projeto é outra
+referencia/
+*.jpg
+*.jpeg
+
+# sistema
+.DS_Store
+*~

@@ -1,0 +1,129 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logos/logo-escuro.png">
+    <img src="logos/logo-claro.png" alt="CarVideo Converter" width="420">
+  </picture>
+</p>
+
+*Read this in [English](README.md).*
+
+Conversor de vídeo com interface gráfica para multimídia automotivo. Você arrasta
+os vídeos, ele devolve arquivos que o aparelho realmente reproduz — sem precisar
+descobrir na tentativa e erro qual combinação de parâmetros ele aceita.
+
+Feito para uso pessoal, testado num **KX3 KC3200**. Não tem relação com a KX3
+Acessórios Automotivos: é um projeto independente, e a menção ao modelo serve só
+para dizer em que aparelho a receita foi validada.
+
+## O problema
+
+Esses aparelhos aceitam H.264 em MP4, mas nem todo H.264 em MP4 toca. Um arquivo
+pode ter codec, container e resolução corretos e ainda assim não aparecer na
+lista. Descobrir o motivo no estacionamento, um pendrive por vez, é lento.
+
+A receita aqui foi isolada com clipes de 40 segundos cortados de um vídeo que
+**não** tocava, mudando um parâmetro por vez:
+
+| clipe | o que mudava | resultado |
+|-------|--------------|-----------|
+| A | 1080p, profile Main | tocou |
+| B | 720p, profile High | tocou |
+| C | 720p, profile Main (controle) | tocou |
+| D | 1080p, profile High | tocou |
+| E | bitstream original, sem reencodar | **não tocou** |
+| F | bitstream original, só o áudio reencodado | **não tocou** |
+
+A conclusão foi contra-intuitiva: **resolução, profile e áudio não têm nada a
+ver**. 1080p toca, High toca, áudio de 300 kbps toca. O que derruba está no
+bitstream de vídeo da origem — o arquivo reprovado tinha `b-frames=2` e `refs=4`,
+enquanto todos os aprovados têm `b-frames<=1` e `refs<=3`. Os dois andam juntos
+no reencode e não foi possível separá-los, então o conversor barra ambos.
+
+Por isso a saída é sempre reencodada, e o `esta_conforme` (que decide quando dá
+para pular o reencode) é deliberadamente restritivo.
+
+## Requisitos
+
+- Python 3.10+
+- `ffmpeg` e `ffprobe`
+- `PyQt6` — no Arch: `pacman -S python-pyqt6`
+- `mediainfo` (opcional) — lê o número de reference frames. Sem ele, arquivos que
+  já estariam prontos são reencodados por precaução, o que só custa tempo.
+
+Aceleração por GPU via VAAPI é usada quando disponível; sem ela, cai para
+`libx264` na CPU automaticamente.
+
+## Instalação
+
+```bash
+./instalar.sh
+```
+
+Cria três coisas em `~/.local`, sem sudo e sem tocar no sistema:
+
+| caminho | o que é |
+|---------|---------|
+| `~/.local/bin/carvideo-converter` | link para o `.py` deste diretório |
+| `~/.local/share/applications/carvideo-converter.desktop` | entrada no menu |
+| `~/.local/share/icons/.../carvideo-converter.svg` | ícone |
+
+Como o executável é um **link**, editar o `.py` aqui vale na hora, sem
+reinstalar. Para remover tudo: `./desinstalar.sh`.
+
+## Uso
+
+Pelo menu de aplicativos, ou:
+
+```bash
+carvideo-converter                                # interface
+carvideo-converter video.mkv                      # interface com a fila pronta
+carvideo-converter --cli video.mkv                # converte no terminal
+carvideo-converter --cli --preset 1080p video.mkv
+```
+
+Os tipos de vídeo estão registrados no `.desktop`, então **Abrir com → CarVideo
+Converter** funciona no gerenciador de arquivos.
+
+## Qualidade
+
+| preset | resolução | teto de bitrate |
+|--------|-----------|-----------------|
+| `720p` (padrão) | 1280x720 | 2500 kbps |
+| `1080p` | 1920x1080 | 4000 kbps |
+| `480p` | 854x480 | 1000 kbps |
+
+O padrão é 720p porque a tela do aparelho é 1280x800: um 1080p seria reduzido na
+exibição de qualquer forma, custando arquivo maior e mais trabalho para o decoder
+sem ganho visível.
+
+Os tetos são baixos de propósito. A tela é um painel barato de 9", visto a quase
+um metro, num carro em movimento — 2500 kbps em 720p já é mais do que ela mostra.
+Os valores antigos (4000/5500) só faziam o arquivo pesar o dobro.
+
+Bitrate é **teto, não meta**. O alvo real é o bitrate da origem reduzido na mesma
+proporção em que os pixels caem, e nunca acima da origem — reencodar não inventa
+detalhe que o arquivo já não tem, e tratar o teto como meta fazia um 1080p de
+800 MB virar um 720p de 1,1 GB.
+
+## O que ele resolve sozinho
+
+- **Limite do FAT32.** Pendrive de carro costuma ser FAT32, que não aceita arquivo
+  de 4 GB ou mais. Se a conversão for estourar, o bitrate é reduzido e o motivo
+  aparece na lista.
+- **Nomes de arquivo.** Remove acentos e os caracteres que o FAT32 rejeita, que é
+  onde o aparelho costuma se perder.
+- **Reencode desnecessário.** Um arquivo que já está no formato certo é apenas
+  remuxado, em segundos em vez de meia hora. "Formato certo" inclui o bitrate:
+  um 720p de 5500 kbps toca, mas é reencodado mesmo assim, porque copiá-lo
+  entregaria um arquivo 2x maior do que o conversor faria. Até 25% acima do
+  teto do preset ainda é só remux, porque aí o ganho não compensa a perda de
+  recodificar.
+- **Vídeos menores.** Nunca amplia: um 480p continua 480p.
+- **Falhas.** Arquivo parcial é removido, para não sobrar na pasta algo que parece
+  pronto e só falha no carro.
+
+## Aviso
+
+A receita foi validada num aparelho só. Em outro modelo ela é um bom ponto de
+partida, não uma garantia — o método dos clipes curtos descrito acima é mais útil
+que os valores em si.

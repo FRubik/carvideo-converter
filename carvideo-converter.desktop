@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=CarVideo Converter
+GenericName=Conversor de vídeo
+Comment=Converte vídeos para o formato que o multimídia do carro reproduz
+Exec=carvideo-converter %F
+Icon=carvideo-converter
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=video;converter;carro;multimidia;ffmpeg;
+MimeType=video/mp4;video/x-matroska;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/x-flv;video/webm;video/mpeg;video/mp2t;video/3gpp;
+StartupNotify=true
