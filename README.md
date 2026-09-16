@@ -107,6 +107,12 @@ reduced in the same proportion as the pixels drop, and never above the source â€
 re-encoding does not invent detail the file does not already have, and treating
 the ceiling as a target turned an 800 MB 1080p into a 1.1 GB 720p.
 
+The ceiling is the one for the **resolution the video will end up at**, not the
+chosen preset's. Since the converter never upscales, a 480p under the 720p
+preset stays 480p â€” and gets the 480p ceiling (1000 kbps), not the 720p's 2500.
+Without this, a 3000 kbps 480p passed as "already ready" and went bloated onto
+the stick.
+
 ## What it handles by itself
 
 - **FAT32 limit.** Car USB sticks are usually FAT32, which does not accept files
@@ -120,8 +126,8 @@ the ceiling as a target turned an 800 MB 1080p into a 1.1 GB 720p.
   remuxed, in seconds instead of half an hour. "Right format" includes the
   bitrate: a 720p at 5500 kbps plays, but is re-encoded anyway, because copying
   it would deliver a file 2x bigger than the converter would make. Up to 25%
-  above the preset ceiling is still just a remux, because there the gain does
-  not pay for the loss of recoding.
+  above the resolution's ceiling is still just a remux, because there the gain
+  does not pay for the loss of recoding.
 - **Smaller videos.** Never upscales: a 480p stays 480p.
 - **Failures.** Partial files are removed, so nothing is left in the folder that
   looks ready and only fails in the car.

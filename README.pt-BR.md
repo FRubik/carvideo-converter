@@ -105,6 +105,11 @@ proporção em que os pixels caem, e nunca acima da origem — reencodar não in
 detalhe que o arquivo já não tem, e tratar o teto como meta fazia um 1080p de
 800 MB virar um 720p de 1,1 GB.
 
+O teto é o da **resolução em que o vídeo vai ficar**, não o do preset escolhido.
+Como o conversor nunca amplia, um 480p no preset 720p continua 480p — e recebe
+o teto do 480p (1000 kbps), não os 2500 do 720p. Sem isso, um 480p de 3000 kbps
+passava como "já pronto" e ia inchado para o pendrive.
+
 ## O que ele resolve sozinho
 
 - **Limite do FAT32.** Pendrive de carro costuma ser FAT32, que não aceita arquivo
@@ -117,8 +122,8 @@ detalhe que o arquivo já não tem, e tratar o teto como meta fazia um 1080p de
   remuxado, em segundos em vez de meia hora. "Formato certo" inclui o bitrate:
   um 720p de 5500 kbps toca, mas é reencodado mesmo assim, porque copiá-lo
   entregaria um arquivo 2x maior do que o conversor faria. Até 25% acima do
-  teto do preset ainda é só remux, porque aí o ganho não compensa a perda de
-  recodificar.
+  teto da resolução ainda é só remux, porque aí o ganho não compensa a perda
+  de recodificar.
 - **Vídeos menores.** Nunca amplia: um 480p continua 480p.
 - **Falhas.** Arquivo parcial é removido, para não sobrar na pasta algo que parece
   pronto e só falha no carro.
