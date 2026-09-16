@@ -200,8 +200,9 @@ class Video:
         uma viagem ate o carro.
 
         Bitrate tambem conta: um arquivo que toca mas pesa o dobro do que o
-        preset produziria nao esta "pronto", so esta gastando pendrive. A
-        FOLGA_REMUX evita reencodar por uma diferenca que nao compensa.
+        conversor produziria nao esta "pronto", so esta gastando pendrive. O
+        teto e' o da resolucao em que o video vai ficar (ver teto_bitrate), e
+        a FOLGA_REMUX evita reencodar por uma diferenca que nao compensa.
 
         E o tamanho final tambem: o remux copia o stream como esta, entao um
         filme longo dentro do bitrate ainda pode passar dos 4 GiB que o FAT32
@@ -212,7 +213,7 @@ class Video:
             self.codec == "h264"
             and self.largura <= preset.largura
             and self.altura <= preset.altura
-            and 0 < self.video_kbps <= preset.bitrate * FOLGA_REMUX
+            and 0 < self.video_kbps <= teto_bitrate(self, preset) * FOLGA_REMUX
             and self.tamanho_remux_mb() <= LIMITE_FAT32_MB
             and self.profile.lower().replace("constrained ", "")
             in ("baseline", "main", "high")
@@ -289,16 +290,34 @@ def calcular_escala(v: Video, preset: Preset) -> tuple[int, int] | None:
     return (int(v.largura * fator) // 2 * 2, int(v.altura * fator) // 2 * 2)
 
 
+def teto_bitrate(v: Video, preset: Preset) -> int:
+    """Teto de bitrate para ESTE video: o do preset ou o da faixa de resolucao
+    em que a saida vai ficar, o que for menor.
+
+    O preset diz ate onde reduzir, nao quanto gastar. Como nunca ampliamos,
+    um 480p no preset 720p continua 480p - e 480p nao precisa dos 2500 kbps
+    do 720p. Sem isto, um 480p de 3000 kbps passava no bypass (esta abaixo
+    do teto do 720p) e saia inchado no pendrive; com isto ele cai na faixa
+    dos 1000 kbps do 480p, tanto no bypass quanto no reencode.
+    """
+    escala = calcular_escala(v, preset)
+    largura, altura = escala if escala else (v.largura, v.altura)
+    for faixa in sorted(PRESETS, key=lambda pr: pr.largura * pr.altura):
+        if largura <= faixa.largura and altura <= faixa.altura:
+            return min(preset.bitrate, faixa.bitrate)
+    return preset.bitrate
+
+
 def calcular_bitrate(v: Video, preset: Preset) -> tuple[int, str | None]:
     """Escolhe o bitrate de saida.
 
-    O bitrate do preset e' um TETO, nunca uma meta. Gastar mais bits que a
+    O teto (ver teto_bitrate) e' um TETO, nunca uma meta. Gastar mais bits que a
     origem nao recupera detalhe que ela ja nao tem - so incha o arquivo, que
     foi como um 1080p de 800 MB virava um 720p de 1,1 GB. Entao limitamos ao
     bitrate da origem reduzido na mesma proporcao em que os pixels caem, com
     uma folga para a perda de recodificar por cima de video ja comprimido.
     """
-    alvo, aviso = preset.bitrate, None
+    alvo, aviso = teto_bitrate(v, preset), None
 
     if v.video_kbps > 0 and v.largura and v.altura:
         escala = calcular_escala(v, preset)
