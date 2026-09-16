@@ -184,6 +184,10 @@ class Video:
     refs: int | None          # None = nao foi possivel medir
     video_kbps: int           # 0 = nao foi possivel medir
 
+    def tamanho_remux_mb(self) -> float:
+        """Quanto o arquivo pesaria so remuxado: os streams copiados como estao."""
+        return (self.video_kbps + self.audio_kbps) * self.duracao / 8 / 1024
+
     def esta_conforme(self, preset: Preset) -> bool:
         """Ja esta no formato do carro: da para so remuxar, sem reencodar.
 
@@ -198,12 +202,18 @@ class Video:
         Bitrate tambem conta: um arquivo que toca mas pesa o dobro do que o
         preset produziria nao esta "pronto", so esta gastando pendrive. A
         FOLGA_REMUX evita reencodar por uma diferenca que nao compensa.
+
+        E o tamanho final tambem: o remux copia o stream como esta, entao um
+        filme longo dentro do bitrate ainda pode passar dos 4 GiB que o FAT32
+        aceita. So o reencode sabe encolher (ver calcular_bitrate), entao
+        arquivo que nao cabe vai para la.
         """
         return (
             self.codec == "h264"
             and self.largura <= preset.largura
             and self.altura <= preset.altura
             and 0 < self.video_kbps <= preset.bitrate * FOLGA_REMUX
+            and self.tamanho_remux_mb() <= LIMITE_FAT32_MB
             and self.profile.lower().replace("constrained ", "")
             in ("baseline", "main", "high")
             and self.codec_audio == "aac"
