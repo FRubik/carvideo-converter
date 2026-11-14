@@ -72,6 +72,17 @@ Creates three things under `~/.local`, no sudo and nothing touched system-wide:
 Since the executable is a **link**, editing the `.py` here takes effect
 immediately, no reinstall. To remove everything: `./desinstalar.sh`.
 
+Without cloning, the command alone can be installed with
+[uv](https://docs.astral.sh/uv/) (PyQt6 comes from pip; `ffmpeg` still has to
+be on the system):
+
+```bash
+uv tool install git+https://github.com/FRubik/carvideo-converter
+```
+
+This gives the `carvideo-converter` command, but no menu entry or "Open with"
+— those come from `./instalar.sh`.
+
 ## Usage
 
 From the application menu, or:

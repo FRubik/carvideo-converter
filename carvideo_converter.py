@@ -23,6 +23,8 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+__version__ = "1.0.0"
+
 # ---------------------------------------------------------------------------
 # A RECEITA
 # ---------------------------------------------------------------------------
@@ -990,10 +992,15 @@ def _cli(argumentos: list[str]) -> int:
     return 1 if falhas else 0
 
 
-if __name__ == "__main__":
+def main() -> int:
+    """Ponto de entrada: o do ./instalar.sh (link para este .py) e o do pyproject."""
     # Sem --cli, os arquivos passados abrem a interface com a fila pronta: e'
     # assim que o "Abrir com" do gerenciador de arquivos entrega os videos.
-    _args = sys.argv[1:]
-    if _args and _args[0] == "--cli":
-        sys.exit(_cli(_args[1:]))
-    sys.exit(_iniciar_gui([Path(a) for a in _args]))
+    args = sys.argv[1:]
+    if args and args[0] == "--cli":
+        return _cli(args[1:])
+    return _iniciar_gui([Path(a) for a in args])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
