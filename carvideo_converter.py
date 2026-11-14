@@ -433,6 +433,11 @@ def converter(v: Video, destino: Path, usar_gpu: bool, preset: Preset,
         if proc.stderr:
             erro_final = proc.stderr.read().strip().splitlines()
         proc.wait()
+        # sem fechar, cada conversao deixava dois descritores abertos ate o
+        # coletor de lixo passar - numa fila longa na interface isso acumula
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe:
+                pipe.close()
 
     if proc.returncode != 0:
         # sem isto o ffmpeg deixa na pasta de saida um arquivo vazio ou pela
