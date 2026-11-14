@@ -448,6 +448,17 @@ def converter(v: Video, destino: Path, usar_gpu: bool, preset: Preset,
 # ---------------------------------------------------------------------------
 
 def _iniciar_gui(iniciais: list[Path] | None = None) -> int:
+    app, janela = _montar_gui(iniciais)
+    janela.show()
+    return app.exec()
+
+
+def _montar_gui(iniciais: list[Path] | None = None):
+    """Cria o QApplication e a janela, sem entrar no loop de eventos.
+
+    Separado do _iniciar_gui para os testes e o scripts/gerar_prints.py
+    poderem montar a janela de verdade sem ficar presos no app.exec().
+    """
     from PyQt6.QtCore import QRect, Qt, QThread, QTimer, QUrl, pyqtSignal
     from PyQt6.QtGui import QColor, QDesktopServices, QIcon
     from PyQt6.QtWidgets import (
@@ -909,7 +920,7 @@ def _iniciar_gui(iniciais: list[Path] | None = None) -> int:
             if caixa.clickedButton() is abrir:
                 self.abrir_pasta()
 
-    app = QApplication(sys.argv[:1])
+    app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("CarVideo Converter")
     # No Wayland o KDE nao le o Icon= do .desktop pela janela: ele casa o
     # app_id da janela com o nome do arquivo .desktop, e o Qt so manda esse
@@ -925,8 +936,7 @@ def _iniciar_gui(iniciais: list[Path] | None = None) -> int:
     janela = Janela()
     if iniciais:
         janela.adicionar([p for p in iniciais if p.is_file()])
-    janela.show()
-    return app.exec()
+    return app, janela
 
 
 def _cli(argumentos: list[str]) -> int:

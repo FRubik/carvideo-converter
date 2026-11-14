@@ -128,6 +128,20 @@ passava como "já pronto" e ia inchado para o pendrive.
 - **Falhas.** Arquivo parcial é removido, para não sobrar na pasta algo que parece
   pronto e só falha no carro.
 
+## Testes
+
+```bash
+python -m unittest -v
+```
+
+É o `unittest` da biblioteca padrão: roda no mesmo Python do sistema que já
+tem o PyQt6, sem instalar mais nada. Os testes de unidade cobrem as regras
+(escala, tetos de bitrate, FAT32, quando pular o reencode); os de ponta a
+ponta geram vídeos sintéticos com o `ffmpeg`, convertem e conferem o que o
+aparelho veria no arquivo final (resolução, profile, b-frames, refs, áudio). A
+interface é testada sem janela (offscreen). Testes que precisam do `ffmpeg` ou
+do PyQt6 são pulados quando eles não estão instalados.
+
 ## Aviso
 
 A receita foi validada num aparelho só. Em outro modelo ela é um bom ponto de

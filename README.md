@@ -132,6 +132,19 @@ the stick.
 - **Failures.** Partial files are removed, so nothing is left in the folder that
   looks ready and only fails in the car.
 
+## Tests
+
+```bash
+python -m unittest -v
+```
+
+Plain `unittest`, so it runs on the same system Python that already has PyQt6,
+with nothing else to install. Unit tests cover the rules (scaling, bitrate
+ceilings, FAT32, when to skip the re-encode); end-to-end tests generate
+synthetic videos with `ffmpeg`, convert them and check what the unit would see
+in the output (resolution, profile, b-frames, refs, audio). The GUI is tested
+offscreen. Tests that need `ffmpeg` or PyQt6 are skipped when those are missing.
+
 ## Caveat
 
 The recipe was validated on a single unit. On another model it is a good
