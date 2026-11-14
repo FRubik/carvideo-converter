@@ -14,7 +14,6 @@ Os presets estão em PRESETS; o resto da receita (profile, b-frames, refs)
 é o que foi validado no carro e não deve mudar sem um novo teste lá.
 """
 
-import os
 import re
 import subprocess
 import sys
@@ -64,38 +63,37 @@ ICONE_ARQUIVO = Path(__file__).resolve().parent / "carvideo-converter.svg"
 PROFILE = "high"
 LEVEL = "40"
 FPS_MAX = 30
-BFRAMES_MAX = 1           # o arquivo reprovado tinha 2; nao arriscamos
-REFS_MAX = 3              # aprovados tem 1, 2 e 3; o reprovado tem 4
+BFRAMES_MAX = 1  # o arquivo reprovado tinha 2; nao arriscamos
+REFS_MAX = 3  # aprovados tem 1, 2 e 3; o reprovado tem 4
 
 
 @dataclass(frozen=True)
 class Preset:
-    chave: str            # usado na linha de comando
-    nome: str             # mostrado na interface
+    chave: str  # usado na linha de comando
+    nome: str  # mostrado na interface
     largura: int
     altura: int
-    bitrate: int          # kbps
+    bitrate: int  # kbps
 
 
 PRESETS = [
     Preset("720p", 'HD 720p - recomendado para a tela de 9"', 1280, 720, 2500),
-    Preset("1080p", "Full HD 1080p - arquivo maior, sem ganho na tela",
-           1920, 1080, 4000),
-    Preset("480p", "480p - economico, cabe muito mais no pendrive",
-           854, 480, 1000),
+    Preset("1080p", "Full HD 1080p - arquivo maior, sem ganho na tela", 1920, 1080, 4000),
+    Preset("480p", "480p - economico, cabe muito mais no pendrive", 854, 480, 1000),
 ]
 PRESET_PADRAO = PRESETS[0]
 
-AUDIO_BITRATE = 160       # kbps
+AUDIO_BITRATE = 160  # kbps
 AUDIO_SAMPLERATE = 48000
 AUDIO_CANAIS = 2
 
 # FAT32 nao aceita arquivo de 4 GiB ou mais. Deixamos margem de seguranca.
 LIMITE_FAT32_MB = 3900
-BITRATE_MINIMO = 1200     # kbps; abaixo disso avisamos que a qualidade cai
-FOLGA_REENCODE = 1.15     # recodificar por cima de video comprimido custa um pouco
-FOLGA_REMUX = 1.25        # ate esta margem acima do teto ainda so remuxamos: o
-                          # ganho de reencodar seria pequeno e custaria qualidade
+BITRATE_MINIMO = 1200  # kbps; abaixo disso avisamos que a qualidade cai
+FOLGA_REENCODE = 1.15  # recodificar por cima de video comprimido custa um pouco
+# ate esta margem acima do teto ainda so remuxamos: o ganho de reencodar
+# seria pequeno e custaria qualidade
+FOLGA_REMUX = 1.25
 
 # ---------------------------------------------------------------------------
 
@@ -134,10 +132,18 @@ def pasta_videos_padrao() -> Path:
 def duracao_rapida(caminho: Path) -> float:
     """So a duracao, sem o resto do inspecionar (que tambem chama o mediainfo)."""
     try:
-        saida = _rodar([
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
-            "-of", "csv=p=0", str(caminho),
-        ]).strip()
+        saida = _rodar(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+                str(caminho),
+            ]
+        ).strip()
         return float(saida)
     except (subprocess.CalledProcessError, ValueError, OSError):
         return 0.0
@@ -162,10 +168,13 @@ def _contar_refs(caminho: Path) -> int | None:
     trata isso como "nao sei" -> reencoda.
     """
     try:
-        saida = _rodar([
-            "mediainfo", "--Inform=Video;%Format_Settings_RefFrames%",
-            str(caminho),
-        ]).strip()
+        saida = _rodar(
+            [
+                "mediainfo",
+                "--Inform=Video;%Format_Settings_RefFrames%",
+                str(caminho),
+            ]
+        ).strip()
     except (subprocess.CalledProcessError, FileNotFoundError, OSError):
         return None
     return int(saida) if saida.isdigit() else None
@@ -183,8 +192,8 @@ class Video:
     codec_audio: str
     b_frames: int
     audio_kbps: int
-    refs: int | None          # None = nao foi possivel medir
-    video_kbps: int           # 0 = nao foi possivel medir
+    refs: int | None  # None = nao foi possivel medir
+    video_kbps: int  # 0 = nao foi possivel medir
 
     def tamanho_remux_mb(self) -> float:
         """Quanto o arquivo pesaria so remuxado: os streams copiados como estao."""
@@ -217,8 +226,7 @@ class Video:
             and self.altura <= preset.altura
             and 0 < self.video_kbps <= teto_bitrate(self, preset) * FOLGA_REMUX
             and self.tamanho_remux_mb() <= LIMITE_FAT32_MB
-            and self.profile.lower().replace("constrained ", "")
-            in ("baseline", "main", "high")
+            and self.profile.lower().replace("constrained ", "") in ("baseline", "main", "high")
             and self.codec_audio == "aac"
             and self.fps <= FPS_MAX + 0.5
             and self.b_frames <= BFRAMES_MAX
@@ -230,30 +238,44 @@ class Video:
 
 def inspecionar(caminho: Path) -> Video:
     try:
-        saida = _rodar([
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries",
-            "stream=width,height,r_frame_rate,codec_name,profile,has_b_frames,"
-            "bit_rate",
-            "-show_entries", "format=duration,size",
-            "-of", "default=nw=1", str(caminho),
-        ])
+        saida = _rodar(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=width,height,r_frame_rate,codec_name,profile,has_b_frames,bit_rate",
+                "-show_entries",
+                "format=duration,size",
+                "-of",
+                "default=nw=1",
+                str(caminho),
+            ]
+        )
     except subprocess.CalledProcessError:
-        raise ValueError("nao consegui ler o arquivo (corrompido ou nao e video)")
-    campos = dict(
-        linha.split("=", 1) for linha in saida.strip().splitlines() if "=" in linha
-    )
+        raise ValueError("nao consegui ler o arquivo (corrompido ou nao e video)") from None
+    campos = dict(linha.split("=", 1) for linha in saida.strip().splitlines() if "=" in linha)
     if not campos.get("width") or not campos.get("codec_name"):
         raise ValueError("o arquivo nao tem stream de video")
     num, _, den = campos.get("r_frame_rate", "0/1").partition("/")
     fps = float(num) / float(den) if float(den or 0) else 0.0
 
-    audio = _rodar([
-        "ffprobe", "-v", "error", "-select_streams", "a:0",
-        "-show_entries", "stream=codec_name,bit_rate", "-of", "csv=p=0",
-        str(caminho),
-    ]).strip()
+    audio = _rodar(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=codec_name,bit_rate",
+            "-of",
+            "csv=p=0",
+            str(caminho),
+        ]
+    ).strip()
     codec_audio, _, audio_bps = audio.splitlines()[0].partition(",") if audio else ("", "", "")
 
     duracao = float(campos.get("duration", 0) or 0)
@@ -261,8 +283,7 @@ def inspecionar(caminho: Path) -> Video:
 
     # bit_rate do stream costuma vir, mas alguns containers (MKV, TS) o omitem;
     # nesse caso estimamos pelo tamanho do arquivo menos o audio.
-    video_kbps = int(campos["bit_rate"]) // 1000 if campos.get(
-        "bit_rate", "").isdigit() else 0
+    video_kbps = int(campos["bit_rate"]) // 1000 if campos.get("bit_rate", "").isdigit() else 0
     if not video_kbps and duracao > 0 and campos.get("size", "").isdigit():
         total = int(campos["size"]) * 8 / duracao / 1000
         video_kbps = max(int(total - audio_kbps), 0)
@@ -352,8 +373,7 @@ def calcular_bitrate(v: Video, preset: Preset) -> tuple[int, str | None]:
             f"bitrate cai para {novo} kbps e a qualidade vai sofrer bastante."
         )
     return novo, (
-        f"Bitrate reduzido de {alvo} para {novo} kbps para o arquivo caber no "
-        f"limite de 4 GB do FAT32."
+        f"Bitrate reduzido de {alvo} para {novo} kbps para o arquivo caber no limite de 4 GB do FAT32."
     )
 
 
@@ -366,17 +386,34 @@ def nome_para_fat32(nome: str) -> str:
     return nome[:180] or "video"
 
 
-def montar_comando(v: Video, destino: Path, usar_gpu: bool,
-                   preset: Preset) -> tuple[list[str], str | None]:
+def montar_comando(v: Video, destino: Path, usar_gpu: bool, preset: Preset) -> tuple[list[str], str | None]:
     if v.esta_conforme(preset):
-        return ([
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", str(v.caminho),
-            "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1",
-            "-c", "copy", "-movflags", "+faststart",
-            "-progress", "pipe:1", "-nostats",
-            str(destino),
-        ], None)
+        return (
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(v.caminho),
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a:0?",
+                "-map_metadata",
+                "-1",
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                "-progress",
+                "pipe:1",
+                "-nostats",
+                str(destino),
+            ],
+            None,
+        )
 
     bitrate, aviso = calcular_bitrate(v, preset)
     escala = calcular_escala(v, preset)
@@ -400,23 +437,30 @@ def montar_comando(v: Video, destino: Path, usar_gpu: bool,
 
     cmd += ["-vf", ",".join(filtros)]
     cmd += ["-profile:v", PROFILE, "-level", LEVEL]
-    cmd += ["-b:v", f"{bitrate}k", "-maxrate", f"{bitrate}k",
-            "-bufsize", f"{bitrate * 2}k"]
+    cmd += ["-b:v", f"{bitrate}k", "-maxrate", f"{bitrate}k", "-bufsize", f"{bitrate * 2}k"]
     if v.fps > FPS_MAX + 0.5:
         cmd += ["-r", str(FPS_MAX)]
-    cmd += ["-c:a", "aac", "-b:a", f"{AUDIO_BITRATE}k",
-            "-ar", str(AUDIO_SAMPLERATE), "-ac", str(AUDIO_CANAIS)]
+    cmd += [
+        "-c:a",
+        "aac",
+        "-b:a",
+        f"{AUDIO_BITRATE}k",
+        "-ar",
+        str(AUDIO_SAMPLERATE),
+        "-ac",
+        str(AUDIO_CANAIS),
+    ]
     cmd += ["-movflags", "+faststart", "-progress", "pipe:1", "-nostats"]
     cmd.append(str(destino))
     return cmd, aviso
 
 
-def converter(v: Video, destino: Path, usar_gpu: bool, preset: Preset,
-              ao_progredir=None, deve_parar=None) -> str | None:
+def converter(
+    v: Video, destino: Path, usar_gpu: bool, preset: Preset, ao_progredir=None, deve_parar=None
+) -> str | None:
     """Roda o ffmpeg. Devolve o aviso sobre bitrate, se houver."""
     cmd, aviso = montar_comando(v, destino, usar_gpu, preset)
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, bufsize=1)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
     erro_final = []
     try:
         for linha in proc.stdout:
@@ -454,6 +498,7 @@ def converter(v: Video, destino: Path, usar_gpu: bool, preset: Preset,
 # Interface
 # ---------------------------------------------------------------------------
 
+
 def _iniciar_gui(iniciais: list[Path] | None = None) -> int:
     app, janela = _montar_gui(iniciais)
     janela.show()
@@ -469,14 +514,39 @@ def _montar_gui(iniciais: list[Path] | None = None):
     from PyQt6.QtCore import QRect, Qt, QThread, QTimer, QUrl, pyqtSignal
     from PyQt6.QtGui import QColor, QDesktopServices, QIcon
     from PyQt6.QtWidgets import (
-        QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget,
-        QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
-        QStyle, QStyledItemDelegate, QStyleOptionProgressBar,
-        QStyleOptionViewItem, QVBoxLayout, QWidget,
+        QApplication,
+        QComboBox,
+        QFileDialog,
+        QHBoxLayout,
+        QLabel,
+        QListWidget,
+        QListWidgetItem,
+        QMainWindow,
+        QMessageBox,
+        QProgressBar,
+        QPushButton,
+        QStyle,
+        QStyledItemDelegate,
+        QStyleOptionProgressBar,
+        QStyleOptionViewItem,
+        QVBoxLayout,
+        QWidget,
     )
 
-    EXTENSOES = (".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm",
-                 ".m4v", ".mpg", ".mpeg", ".ts", ".3gp")
+    EXTENSOES = (
+        ".mp4",
+        ".mkv",
+        ".avi",
+        ".mov",
+        ".wmv",
+        ".flv",
+        ".webm",
+        ".m4v",
+        ".mpg",
+        ".mpeg",
+        ".ts",
+        ".3gp",
+    )
 
     FILA, ANDAMENTO, OK, ERRO = range(4)
     COR_ESTADO = {OK: "#3a9d5d", ERRO: "#d04437"}
@@ -507,27 +577,24 @@ def _montar_gui(iniciais: list[Path] | None = None):
             fundo = QStyleOptionViewItem(opcao)
             self.initStyleOption(fundo, indice)
             fundo.text = ""
-            estilo.drawControl(QStyle.ControlElement.CE_ItemViewItem, fundo,
-                               pintor, opcao.widget)
+            estilo.drawControl(QStyle.ControlElement.CE_ItemViewItem, fundo, pintor, opcao.widget)
 
             area = opcao.rect.adjusted(self.MARGEM, 4, -self.MARGEM, -4)
             meio = area.height() // 2
             alto = QRect(area.x(), area.y(), area.width(), meio)
-            baixo = QRect(area.x(), area.y() + meio,
-                          area.width(), area.height() - meio)
+            baixo = QRect(area.x(), area.y() + meio, area.width(), area.height() - meio)
 
             selecionado = bool(opcao.state & QStyle.StateFlag.State_Selected)
-            cor_normal = (opcao.palette.highlightedText().color() if selecionado
-                          else opcao.palette.text().color())
+            cor_normal = (
+                opcao.palette.highlightedText().color() if selecionado else opcao.palette.text().color()
+            )
 
             pintor.save()
             pintor.setPen(cor_normal)
             pintor.drawText(
                 alto,
                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                opcao.fontMetrics.elidedText(dados["nome"],
-                                             Qt.TextElideMode.ElideMiddle,
-                                             alto.width()),
+                opcao.fontMetrics.elidedText(dados["nome"], Qt.TextElideMode.ElideMiddle, alto.width()),
             )
             pintor.restore()
 
@@ -536,15 +603,14 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 # a porcentagem fica numa coluna propria em vez de dentro da
                 # barra: o texto que o estilo desenha por cima do preenchimento
                 # sai cortado, e assim todos os numeros ficam alinhados
-                caixa_pct = QRect(baixo.right() - self.COLUNA_PCT, baixo.y(),
-                                  self.COLUNA_PCT, baixo.height())
+                caixa_pct = QRect(baixo.right() - self.COLUNA_PCT, baixo.y(), self.COLUNA_PCT, baixo.height())
                 barra = QStyleOptionProgressBar()
                 barra.palette = opcao.palette
                 barra.fontMetrics = opcao.fontMetrics
                 barra.direction = opcao.direction
-                barra.rect = QRect(baixo.x(), baixo.y() + 3,
-                                   baixo.width() - self.COLUNA_PCT - 6,
-                                   baixo.height() - 6)
+                barra.rect = QRect(
+                    baixo.x(), baixo.y() + 3, baixo.width() - self.COLUNA_PCT - 6, baixo.height() - 6
+                )
                 barra.minimum = 0
                 barra.maximum = 100
                 barra.progress = pct
@@ -552,10 +618,8 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 # State_Horizontal e' obrigatorio: sem ele o estilo desenha a
                 # barra como vertical, enchendo de baixo para cima na altura
                 # toda, e o preenchimento nao tem relacao com a porcentagem
-                barra.state = (QStyle.StateFlag.State_Enabled
-                               | QStyle.StateFlag.State_Horizontal)
-                estilo.drawControl(QStyle.ControlElement.CE_ProgressBar,
-                                   barra, pintor)
+                barra.state = QStyle.StateFlag.State_Enabled | QStyle.StateFlag.State_Horizontal
+                estilo.drawControl(QStyle.ControlElement.CE_ProgressBar, barra, pintor)
 
                 pintor.save()
                 pintor.setPen(cor_normal)
@@ -564,8 +628,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 pintor.setFont(fonte)
                 pintor.drawText(
                     caixa_pct,
-                    int(Qt.AlignmentFlag.AlignRight
-                        | Qt.AlignmentFlag.AlignVCenter),
+                    int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
                     f"{pct}%",
                 )
                 pintor.restore()
@@ -573,17 +636,14 @@ def _montar_gui(iniciais: list[Path] | None = None):
 
             pintor.save()
             cor = COR_ESTADO.get(dados["estado"])
-            pintor.setPen(cor_normal if selecionado or cor is None
-                          else QColor(cor))
+            pintor.setPen(cor_normal if selecionado or cor is None else QColor(cor))
             fonte = pintor.font()
             fonte.setPointSizeF(max(fonte.pointSizeF() - 1, 7.0))
             pintor.setFont(fonte)
             pintor.drawText(
                 baixo,
                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                pintor.fontMetrics().elidedText(dados["texto"],
-                                                Qt.TextElideMode.ElideRight,
-                                                baixo.width()),
+                pintor.fontMetrics().elidedText(dados["texto"], Qt.TextElideMode.ElideRight, baixo.width()),
             )
             pintor.restore()
 
@@ -592,8 +652,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
         concluido = pyqtSignal(int, bool, str)
         terminou = pyqtSignal()
 
-        def __init__(self, arquivos: list[Path], pasta_saida: Path,
-                     usar_gpu: bool, preset: Preset):
+        def __init__(self, arquivos: list[Path], pasta_saida: Path, usar_gpu: bool, preset: Preset):
             super().__init__()
             self.arquivos = arquivos
             self.pasta_saida = pasta_saida
@@ -610,14 +669,15 @@ def _montar_gui(iniciais: list[Path] | None = None):
                     break
                 try:
                     v = inspecionar(caminho)
-                    destino = self.pasta_saida / (
-                        nome_para_fat32(caminho.stem) + ".mp4"
-                    )
+                    destino = self.pasta_saida / (nome_para_fat32(caminho.stem) + ".mp4")
                     if destino.resolve() == caminho.resolve():
                         destino = destino.with_name(destino.stem + "_carro.mp4")
                     conforme = v.esta_conforme(self.preset)
                     aviso = converter(
-                        v, destino, self.usar_gpu, self.preset,
+                        v,
+                        destino,
+                        self.usar_gpu,
+                        self.preset,
                         ao_progredir=lambda p, i=i: self.progresso.emit(i, p),
                         deve_parar=lambda: self._cancelado,
                     )
@@ -652,8 +712,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self.combo.setCurrentIndex(PRESETS.index(PRESET_PADRAO))
             self.combo.currentIndexChanged.connect(self.atualizar_status)
             self.rotulo_saida = QLabel()
-            self.rotulo_saida.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.rotulo_saida.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self.rotulo_saida.setWordWrap(True)
             self.barra_geral = QProgressBar()
             self.barra_geral.setFormat("Fila: %p%")
@@ -729,13 +788,11 @@ def _montar_gui(iniciais: list[Path] | None = None):
 
         def dropEvent(self, e):
             caminhos = [Path(u.toLocalFile()) for u in e.mimeData().urls()]
-            self.adicionar([p for p in caminhos
-                            if p.is_file() and p.suffix.lower() in EXTENSOES])
+            self.adicionar([p for p in caminhos if p.is_file() and p.suffix.lower() in EXTENSOES])
 
         def escolher_arquivos(self):
             filtro = "Videos (" + " ".join(f"*{e}" for e in EXTENSOES) + ")"
-            nomes, _ = QFileDialog.getOpenFileNames(self, "Escolher videos",
-                                                    str(Path.home()), filtro)
+            nomes, _ = QFileDialog.getOpenFileNames(self, "Escolher videos", str(Path.home()), filtro)
             self.adicionar([Path(n) for n in nomes])
 
         def adicionar(self, novos: list[Path]):
@@ -745,9 +802,10 @@ def _montar_gui(iniciais: list[Path] | None = None):
                     self.duracoes.append(duracao_rapida(p))
                     item = QListWidgetItem(self.lista)
                     item.setToolTip(str(p))
-                    item.setData(Qt.ItemDataRole.UserRole,
-                                 {"nome": p.name, "estado": FILA,
-                                  "fracao": 0.0, "texto": "na fila"})
+                    item.setData(
+                        Qt.ItemDataRole.UserRole,
+                        {"nome": p.name, "estado": FILA, "fracao": 0.0, "texto": "na fila"},
+                    )
 
         def marcar(self, indice: int, **campos):
             """Atualiza o estado de uma linha; quem desenha e' LinhaDaFila."""
@@ -766,16 +824,14 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self.lista.clear()
 
         def escolher_pasta(self):
-            pasta = QFileDialog.getExistingDirectory(
-                self, "Pasta de saida", str(self.pasta_saida.parent))
+            pasta = QFileDialog.getExistingDirectory(self, "Pasta de saida", str(self.pasta_saida.parent))
             if pasta:
                 self.pasta_saida = Path(pasta)
                 self.atualizar_rotulo_saida()
 
         def atualizar_rotulo_saida(self):
             existe = "" if self.pasta_saida.exists() else "  (sera criada)"
-            self.rotulo_saida.setText(
-                f"Os arquivos convertidos vao para:  {self.pasta_saida}{existe}")
+            self.rotulo_saida.setText(f"Os arquivos convertidos vao para:  {self.pasta_saida}{existe}")
 
         def abrir_pasta(self):
             self.pasta_saida.mkdir(parents=True, exist_ok=True)
@@ -814,8 +870,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self.atualizar_tempo()
             self.b_converter.setText("Cancelar")
             self.combo.setEnabled(False)
-            self.tarefa = Conversao(list(self.arquivos), self.pasta_saida,
-                                    self.usar_gpu, self.preset)
+            self.tarefa = Conversao(list(self.arquivos), self.pasta_saida, self.usar_gpu, self.preset)
             self.tarefa.progresso.connect(self.ao_progredir)
             self.tarefa.concluido.connect(self.ao_concluir)
             self.tarefa.terminou.connect(self.ao_terminar)
@@ -824,8 +879,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
         def ao_progredir(self, indice: int, fracao: float):
             self.indice_atual = indice
             self.fracao_atual = fracao
-            self.marcar(indice, estado=ANDAMENTO, fracao=fracao,
-                        texto="convertendo")
+            self.marcar(indice, estado=ANDAMENTO, fracao=fracao, texto="convertendo")
             self.barra_geral.setValue(int(self.fracao_da_fila() * 100))
             self.atualizar_tempo()
 
@@ -840,9 +894,8 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 return 0.0
             total = sum(self.duracoes)
             if total <= 0:
-                return min((self.indice_atual + self.fracao_atual)
-                           / len(self.arquivos), 1.0)
-            feito = sum(self.duracoes[:self.indice_atual])
+                return min((self.indice_atual + self.fracao_atual) / len(self.arquivos), 1.0)
+            feito = sum(self.duracoes[: self.indice_atual])
             if self.indice_atual < len(self.duracoes):
                 feito += self.fracao_atual * self.duracoes[self.indice_atual]
             return min(feito / total, 1.0)
@@ -857,8 +910,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 return
             decorrido = time.time() - self.inicio
             partes = [
-                f"Arquivo {min(self.indice_atual + 1, len(self.arquivos))}"
-                f" de {len(self.arquivos)}",
+                f"Arquivo {min(self.indice_atual + 1, len(self.arquivos))} de {len(self.arquivos)}",
                 f"decorrido {formatar_tempo(decorrido)}",
             ]
             fracao = self.fracao_da_fila()
@@ -874,9 +926,12 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 self.total_ok += 1
             else:
                 self.total_falhas += 1
-            self.marcar(indice, estado=OK if ok else ERRO,
-                        fracao=1.0 if ok else 0.0,
-                        texto=msg if ok else f"falhou: {msg}")
+            self.marcar(
+                indice,
+                estado=OK if ok else ERRO,
+                fracao=1.0 if ok else 0.0,
+                texto=msg if ok else f"falhou: {msg}",
+            )
 
         def ao_terminar(self):
             self.cronometro.stop()
@@ -903,14 +958,13 @@ def _montar_gui(iniciais: list[Path] | None = None):
             else:
                 titulo, icone = "Conversao concluida", QMessageBox.Icon.Information
 
-            quando = ("em menos de um segundo" if gasto < 1
-                      else f"em {formatar_tempo(gasto)}")
-            linhas = [plural(self.total_ok, "arquivo convertido",
-                             "arquivos convertidos") + f" {quando}."]
+            quando = "em menos de um segundo" if gasto < 1 else f"em {formatar_tempo(gasto)}"
+            linhas = [plural(self.total_ok, "arquivo convertido", "arquivos convertidos") + f" {quando}."]
             if self.total_falhas:
                 linhas.append(
                     plural(self.total_falhas, "arquivo falhou", "arquivos falharam")
-                    + " - o motivo esta na lista, embaixo do nome.")
+                    + " - o motivo esta na lista, embaixo do nome."
+                )
             if self.cancelado:
                 linhas.append("O resto da fila nao foi convertido.")
 
@@ -918,10 +972,8 @@ def _montar_gui(iniciais: list[Path] | None = None):
             caixa.setIcon(icone)
             caixa.setWindowTitle(titulo)
             caixa.setText(titulo)
-            caixa.setInformativeText("\n".join(linhas)
-                                     + f"\n\nPasta: {self.pasta_saida}")
-            abrir = caixa.addButton("Abrir pasta",
-                                    QMessageBox.ButtonRole.AcceptRole)
+            caixa.setInformativeText("\n".join(linhas) + f"\n\nPasta: {self.pasta_saida}")
+            abrir = caixa.addButton("Abrir pasta", QMessageBox.ButtonRole.AcceptRole)
             caixa.addButton("Fechar", QMessageBox.ButtonRole.RejectRole)
             caixa.exec()
             if caixa.clickedButton() is abrir:
@@ -937,7 +989,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
     app.setDesktopFileName(NOME_DESKTOP)
     icone = QIcon.fromTheme(NOME_DESKTOP)
     if icone.isNull() and ICONE_ARQUIVO.exists():
-        icone = QIcon(str(ICONE_ARQUIVO))   # rodando direto do projeto
+        icone = QIcon(str(ICONE_ARQUIVO))  # rodando direto do projeto
     if not icone.isNull():
         app.setWindowIcon(icone)
     janela = Janela()
@@ -950,13 +1002,14 @@ def _cli(argumentos: list[str]) -> int:
     preset = PRESET_PADRAO
     if argumentos and argumentos[0] == "--preset":
         if len(argumentos) < 2:
-            print("--preset precisa de um valor: "
-                  + ", ".join(pr.chave for pr in PRESETS), file=sys.stderr)
+            print("--preset precisa de um valor: " + ", ".join(pr.chave for pr in PRESETS), file=sys.stderr)
             return 2
         escolhido = [pr for pr in PRESETS if pr.chave == argumentos[1]]
         if not escolhido:
-            print(f"preset desconhecido: {argumentos[1]} (use "
-                  + ", ".join(pr.chave for pr in PRESETS) + ")", file=sys.stderr)
+            print(
+                f"preset desconhecido: {argumentos[1]} (use " + ", ".join(pr.chave for pr in PRESETS) + ")",
+                file=sys.stderr,
+            )
             return 2
         preset, argumentos = escolhido[0], argumentos[2:]
     if not argumentos:
@@ -979,9 +1032,11 @@ def _cli(argumentos: list[str]) -> int:
             destino = saida / (nome_para_fat32(caminho.stem) + ".mp4")
             print(f"{caminho.name} -> {destino.name}", flush=True)
             aviso = converter(
-                v, destino, usar_gpu, preset,
-                ao_progredir=lambda p: print(f"\r  {int(p * 100):3d}%", end="",
-                                             flush=True),
+                v,
+                destino,
+                usar_gpu,
+                preset,
+                ao_progredir=lambda p: print(f"\r  {int(p * 100):3d}%", end="", flush=True),
             )
             print("\r  100% pronto")
             if aviso:

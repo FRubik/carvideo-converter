@@ -1,15 +1,22 @@
 """O que não é código: pyproject coerente com o programa e links do README que existem."""
 
 import re
-import tomllib
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
 import carvideo_converter as cv
 
+try:
+    import tomllib  # 3.11+; o programa aceita 3.10, só este teste precisa dele
+except ImportError:
+    tomllib = None
+
 RAIZ = Path(__file__).resolve().parent.parent
 
 
+@unittest.skipUnless(tomllib, "precisa do tomllib (Python 3.11+)")
 class TestPyproject(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -52,6 +59,29 @@ class TestReadme(unittest.TestCase):
                     continue
                 with self.subTest(readme=nome, link=link):
                     self.assertTrue((RAIZ / link).exists())
+
+
+def _comando_ruff() -> list[str] | None:
+    if shutil.which("ruff"):
+        return ["ruff"]
+    if shutil.which("uvx"):
+        return ["uvx", "ruff"]
+    return None
+
+
+@unittest.skipUnless(_comando_ruff(), "precisa do ruff ou do uvx no PATH")
+class TestRuff(unittest.TestCase):
+    """Lint e formatação fazem parte da suíte: rodar os testes já cobre os dois."""
+
+    def rodar(self, *args):
+        proc = subprocess.run([*_comando_ruff(), *args], cwd=RAIZ, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_lint(self):
+        self.rodar("check", ".")
+
+    def test_formatacao(self):
+        self.rodar("format", "--check", ".")
 
 
 if __name__ == "__main__":
