@@ -15,6 +15,8 @@ Feito para uso pessoal, testado num **KX3 KC3200**. Não tem relação com a KX3
 Acessórios Automotivos: é um projeto independente, e a menção ao modelo serve só
 para dizer em que aparelho a receita foi validada.
 
+<p align="center"><img src="assets/prints/janela.png" alt="Janela principal convertendo uma fila" width="620"></p>
+
 ## O problema
 
 Esses aparelhos aceitam H.264 em MP4, mas nem todo H.264 em MP4 toca. Um arquivo

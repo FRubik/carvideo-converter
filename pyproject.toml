@@ -42,6 +42,8 @@ include = [
   "/instalar.sh",
   "/desinstalar.sh",
   "/logos/",
+  "/assets/",
+  "/scripts/",
   "/tests/",
   "/README.md",
   "/README.pt-BR.md",

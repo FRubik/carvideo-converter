@@ -15,6 +15,8 @@ Built for personal use, tested on a **KX3 KC3200**. Not affiliated with KX3
 Acessórios Automotivos: this is an independent project, and the model is
 mentioned only to say which unit the recipe was validated on.
 
+<p align="center"><img src="assets/prints/janela.png" alt="Main window converting a queue" width="620"></p>
+
 ## The problem
 
 These units accept H.264 in MP4, but not every H.264 in MP4 plays. A file can
