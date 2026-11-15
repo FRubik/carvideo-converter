@@ -7,6 +7,11 @@ venv/
 __pycache__/
 *.py[cod]
 
+# empacotamento — reproduzível com uv build
+build/
+dist/
+*.egg-info/
+
 # editores e ferramentas
 .vscode/
 .idea/

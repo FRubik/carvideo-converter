@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "carvideo-converter"
+dynamic = ["version"]
+description = "GUI video converter for car head units: H.264/MP4 files the unit actually plays, validated on a KX3 KC3200. PyQt6 + ffmpeg."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Felipe Dutra" }]
+# Programas externos, fora do pip: ffmpeg e ffprobe (obrigatórios) e
+# mediainfo (opcional, lê o número de reference frames). Ver "Requirements".
+dependencies = ["PyQt6"]
+
+[project.urls]
+Homepage = "https://github.com/FRubik/carvideo-converter"
+
+# scripts e não gui-scripts: o mesmo comando também tem o modo --cli
+[project.scripts]
+carvideo-converter = "carvideo_converter:main"
+
+[tool.hatch.version]
+path = "carvideo_converter.py"
+
+# programa de arquivo único: o wheel leva só o módulo, e o ícone ao lado dele,
+# onde ICONE_ARQUIVO procura
+[tool.hatch.build.targets.wheel]
+only-include = ["carvideo_converter.py"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"carvideo-converter.svg" = "carvideo-converter.svg"
+
+# padrões ancorados na raiz: o hatch não lê o .git/info/exclude
+[tool.hatch.build.targets.sdist]
+include = [
+  "/carvideo_converter.py",
+  "/carvideo-converter.svg",
+  "/carvideo-converter.desktop",
+  "/instalar.sh",
+  "/desinstalar.sh",
+  "/logos/",
+  "/assets/",
+  "/scripts/",
+  "/tests/",
+  "/README.md",
+  "/README.pt-BR.md",
+  "/LICENSE",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM"]

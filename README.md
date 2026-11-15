@@ -15,6 +15,8 @@ Built for personal use, tested on a **KX3 KC3200**. Not affiliated with KX3
 Acessórios Automotivos: this is an independent project, and the model is
 mentioned only to say which unit the recipe was validated on.
 
+<p align="center"><img src="assets/prints/janela.png" alt="Main window converting a queue" width="620"></p>
+
 ## The problem
 
 These units accept H.264 in MP4, but not every H.264 in MP4 plays. A file can
@@ -71,6 +73,17 @@ Creates three things under `~/.local`, no sudo and nothing touched system-wide:
 
 Since the executable is a **link**, editing the `.py` here takes effect
 immediately, no reinstall. To remove everything: `./desinstalar.sh`.
+
+Without cloning, the command alone can be installed with
+[uv](https://docs.astral.sh/uv/) (PyQt6 comes from pip; `ffmpeg` still has to
+be on the system):
+
+```bash
+uv tool install git+https://github.com/FRubik/carvideo-converter
+```
+
+This gives the `carvideo-converter` command, but no menu entry or "Open with"
+— those come from `./instalar.sh`.
 
 ## Usage
 
@@ -131,6 +144,19 @@ the stick.
 - **Smaller videos.** Never upscales: a 480p stays 480p.
 - **Failures.** Partial files are removed, so nothing is left in the folder that
   looks ready and only fails in the car.
+
+## Tests
+
+```bash
+python -m unittest -v
+```
+
+Plain `unittest`, so it runs on the same system Python that already has PyQt6,
+with nothing else to install. Unit tests cover the rules (scaling, bitrate
+ceilings, FAT32, when to skip the re-encode); end-to-end tests generate
+synthetic videos with `ffmpeg`, convert them and check what the unit would see
+in the output (resolution, profile, b-frames, refs, audio). The GUI is tested
+offscreen. Tests that need `ffmpeg` or PyQt6 are skipped when those are missing.
 
 ## Caveat
 

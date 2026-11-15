@@ -15,6 +15,8 @@ Feito para uso pessoal, testado num **KX3 KC3200**. Não tem relação com a KX3
 Acessórios Automotivos: é um projeto independente, e a menção ao modelo serve só
 para dizer em que aparelho a receita foi validada.
 
+<p align="center"><img src="assets/prints/janela.png" alt="Janela principal convertendo uma fila" width="620"></p>
+
 ## O problema
 
 Esses aparelhos aceitam H.264 em MP4, mas nem todo H.264 em MP4 toca. Um arquivo
@@ -69,6 +71,17 @@ Cria três coisas em `~/.local`, sem sudo e sem tocar no sistema:
 
 Como o executável é um **link**, editar o `.py` aqui vale na hora, sem
 reinstalar. Para remover tudo: `./desinstalar.sh`.
+
+Sem clonar, dá para instalar só o comando com o
+[uv](https://docs.astral.sh/uv/) (o PyQt6 vem do pip; o `ffmpeg` continua
+tendo de estar no sistema):
+
+```bash
+uv tool install git+https://github.com/FRubik/carvideo-converter
+```
+
+Isso dá o comando `carvideo-converter`, mas não a entrada no menu nem o
+"Abrir com" — esses vêm do `./instalar.sh`.
 
 ## Uso
 
@@ -127,6 +140,20 @@ passava como "já pronto" e ia inchado para o pendrive.
 - **Vídeos menores.** Nunca amplia: um 480p continua 480p.
 - **Falhas.** Arquivo parcial é removido, para não sobrar na pasta algo que parece
   pronto e só falha no carro.
+
+## Testes
+
+```bash
+python -m unittest -v
+```
+
+É o `unittest` da biblioteca padrão: roda no mesmo Python do sistema que já
+tem o PyQt6, sem instalar mais nada. Os testes de unidade cobrem as regras
+(escala, tetos de bitrate, FAT32, quando pular o reencode); os de ponta a
+ponta geram vídeos sintéticos com o `ffmpeg`, convertem e conferem o que o
+aparelho veria no arquivo final (resolução, profile, b-frames, refs, áudio). A
+interface é testada sem janela (offscreen). Testes que precisam do `ffmpeg` ou
+do PyQt6 são pulados quando eles não estão instalados.
 
 ## Aviso
 
