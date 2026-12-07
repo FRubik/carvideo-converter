@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import carvideo_converter as cv
-from tests.apoio import TEM_FFMPEG, gerar_video
+from tests.apoio import TEM_FFMPEG, gerar_video, video
 
 try:
     import PyQt6  # noqa: F401
@@ -49,20 +49,52 @@ class TestJanela(unittest.TestCase):
 
     def test_fracao_da_fila_pesa_pela_duracao(self):
         j = self.janela
-        j.arquivos = [Path("curto"), Path("longo")]
-        j.duracoes = [30.0, 90.0]
-        j.indice_atual, j.fracao_atual = 1, 0.5
+        # a fila segue j.ordem: o item 1 (curto) vai antes do 0 (longo)
+        j.ordem, j.pesos = [1, 0], {0: 90.0, 1: 30.0}
+        j.posicao, j.fracao_atual = 1, 0.5
         self.assertAlmostEqual(j.fracao_da_fila(), (30 + 45) / 120)
-        j.duracoes = [0.0, 0.0]  # sem duração conhecida, conta por arquivo
+        j.pesos = {0: 0.0, 1: 0.0}  # sem duração conhecida, conta por arquivo
         self.assertAlmostEqual(j.fracao_da_fila(), 0.75)
 
+    def texto(self, i=0):
+        return self.janela.lista.item(i).data(cv_user_role())["texto"]
+
+    def test_arquivo_ilegivel_aparece_no_plano(self):
+        falso = self.pasta / "falso.mp4"
+        falso.write_text("isto nao e um video")
+        self.janela.adicionar([falso])
+        self.janela.aguardar_analise()
+        self.assertTrue(self.texto().startswith("ilegivel"), self.texto())
+        self.assertIn("1 ilegivel", self.janela.plano.text())
+        self.assertTrue(self.janela.b_converter.isEnabled())
+
+    def test_trocar_preset_refaz_o_plano(self):
+        # um 1080p pronto é remux no preset 1080p e reencode no 720p
+        falso = self.pasta / "x.mp4"
+        falso.write_text("")
+        self.janela.adicionar([falso])
+        self.janela.aguardar_analise()
+        self.janela.videos[0], self.janela.erros[0] = video(largura=1920, altura=1080), ""
+        self.janela.ao_trocar_preset()
+        self.assertEqual(self.texto(), "converter: 1920x1080")
+        self.assertIn("0 ja no padrao (so remux), 1 para converter", self.janela.plano.text())
+        self.janela.combo.setCurrentIndex(cv.PRESETS.index(next(p for p in cv.PRESETS if p.chave == "1080p")))
+        self.assertEqual(self.texto(), "ja no padrao: so remux")
+        self.assertIn("1 ja no padrao (so remux), 0 para converter", self.janela.plano.text())
+
     @unittest.skipUnless(TEM_FFMPEG, "precisa de ffmpeg")
-    def test_fila_mostra_o_nome_e_a_duracao(self):
+    def test_fila_analisa_antes_de_converter(self):
         origem = gerar_video(self.pasta / "clipe.mkv", 640, 360, 30, segundos=1)
         self.janela.adicionar([origem])
         dados = self.janela.lista.item(0).data(cv_user_role())
-        self.assertEqual((dados["nome"], dados["texto"]), ("clipe.mkv", "na fila"))
-        self.assertAlmostEqual(self.janela.duracoes[0], 1, delta=0.2)
+        self.assertEqual((dados["nome"], dados["texto"]), ("clipe.mkv", "analisando..."))
+        self.assertFalse(self.janela.b_converter.isEnabled())  # não converte sem o plano
+
+        self.janela.aguardar_analise()
+        self.assertIn("b-frames", self.texto())  # o motivo do reencode, na própria linha
+        self.assertAlmostEqual(self.janela.videos[0].duracao, 1, delta=0.2)
+        self.assertIn("1 para converter", self.janela.plano.text())
+        self.assertTrue(self.janela.b_converter.isEnabled())
 
 
 def cv_user_role():

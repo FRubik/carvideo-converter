@@ -26,10 +26,10 @@ SAIDA = RAIZ / "assets" / "prints"
 
 # (nome, segundos de vídeo, estado na fila, fração, texto embaixo do nome)
 FILA = [
+    ("Show no parque.mp4", 12, "ok", 1.0, "pronto (so remuxado)"),
     ("Viagem para a praia.mkv", 8, "ok", 1.0, "pronto"),
-    ("Show no parque (1080p).mp4", 12, "ok", 1.0, "pronto (so remuxado)"),
     ("Desenho para as crianças.mkv", 20, "andamento", 0.62, "convertendo"),
-    ("Filme de domingo.avi", 30, "fila", 0.0, "na fila"),
+    ("Filme de domingo.avi", 30, "fila", 0.0, "converter: codec hevc, 1920x1080"),
 ]
 
 
@@ -55,6 +55,7 @@ def main() -> int:
             arquivos.append(pasta / nome)
 
         app, janela = cv._montar_gui(arquivos)
+        janela.aguardar_analise()
         # caminho fixo e genérico: o print não muda a cada geração nem mostra o usuário
         janela.pasta_saida = Path("~/Vídeos/carro")
         janela.atualizar_rotulo_saida()
@@ -63,7 +64,9 @@ def main() -> int:
         estados = {"ok": 2, "andamento": 1, "fila": 0}
         for i, (_, _, estado, fracao, texto) in enumerate(FILA):
             janela.marcar(i, estado=estados[estado], fracao=fracao, texto=texto)
-        janela.indice_atual, janela.fracao_atual = 2, 0.62
+        janela.ordem, janela.posicao, janela.fracao_atual = [0, 1, 2, 3], 2, 0.62
+        janela.pesos = {i: float(segundos) for i, (_, segundos, *_) in enumerate(FILA)}
+        janela.plano.setText("Plano: 1 ja no padrao (so remux), 3 para converter (01:58 de video)")
         janela.barra_geral.setVisible(True)
         janela.barra_geral.setValue(int(janela.fracao_da_fila() * 100))
         janela.tempo.setVisible(True)

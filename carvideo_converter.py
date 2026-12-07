@@ -9,6 +9,12 @@ Uso:
     carvideo-converter video.mkv                         # interface com a fila pronta
     carvideo-converter --cli video.mkv                   # converte pelo terminal
     carvideo-converter --cli --preset 1080p video.mkv    # escolhendo o preset
+    carvideo-converter ~/Videos/pasta/                   # interface com a pasta na fila
+    carvideo-converter --cli ~/Videos/pasta/             # a pasta inteira (sem subpastas)
+
+Antes de converter, tudo e' analisado: o plano mostra quais videos ja estao
+no padrao do carro (so remux, segundos) e por que os outros serao convertidos.
+Os remux vao primeiro.
 
 Os presets estão em PRESETS; o resto da receita (profile, b-frames, refs)
 é o que foi validado no carro e não deve mudar sem um novo teste lá.
@@ -95,6 +101,21 @@ FOLGA_REENCODE = 1.15  # recodificar por cima de video comprimido custa um pouco
 # seria pequeno e custaria qualidade
 FOLGA_REMUX = 1.25
 
+EXTENSOES = (
+    ".mp4",
+    ".mkv",
+    ".avi",
+    ".mov",
+    ".wmv",
+    ".flv",
+    ".webm",
+    ".m4v",
+    ".mpg",
+    ".mpeg",
+    ".ts",
+    ".3gp",
+)
+
 # ---------------------------------------------------------------------------
 
 
@@ -127,26 +148,6 @@ def pasta_videos_padrao() -> Path:
     except (subprocess.CalledProcessError, FileNotFoundError, OSError):
         pass
     return Path.home() / "Videos" / "carro"
-
-
-def duracao_rapida(caminho: Path) -> float:
-    """So a duracao, sem o resto do inspecionar (que tambem chama o mediainfo)."""
-    try:
-        saida = _rodar(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "csv=p=0",
-                str(caminho),
-            ]
-        ).strip()
-        return float(saida)
-    except (subprocess.CalledProcessError, ValueError, OSError):
-        return 0.0
 
 
 def formatar_tempo(segundos: float) -> str:
@@ -202,6 +203,9 @@ class Video:
     def esta_conforme(self, preset: Preset) -> bool:
         """Ja esta no formato do carro: da para so remuxar, sem reencodar.
 
+        A regra mora em motivos_reencode, que diz tambem O QUE falta - e' o
+        que a analise mostra na fila antes da conversao comecar.
+
         Cuidado ao afrouxar isto. O video de not_supported/ passa em resolucao,
         profile, codec e audio - e mesmo assim nao toca. Sao b_frames e refs
         que o barram aqui, entao os dois precisam continuar na checagem.
@@ -220,20 +224,37 @@ class Video:
         aceita. So o reencode sabe encolher (ver calcular_bitrate), entao
         arquivo que nao cabe vai para la.
         """
-        return (
-            self.codec == "h264"
-            and self.largura <= preset.largura
-            and self.altura <= preset.altura
-            and 0 < self.video_kbps <= teto_bitrate(self, preset) * FOLGA_REMUX
-            and self.tamanho_remux_mb() <= LIMITE_FAT32_MB
-            and self.profile.lower().replace("constrained ", "") in ("baseline", "main", "high")
-            and self.codec_audio == "aac"
-            and self.fps <= FPS_MAX + 0.5
-            and self.b_frames <= BFRAMES_MAX
-            and self.audio_kbps <= AUDIO_BITRATE + 40
-            and self.refs is not None
-            and self.refs <= REFS_MAX
-        )
+        return not self.motivos_reencode(preset)
+
+    def motivos_reencode(self, preset: Preset) -> list[str]:
+        """Por que este video nao pode ser so remuxado; vazio = ja esta no padrao."""
+        motivos = []
+        if self.codec != "h264":
+            motivos.append(f"codec {self.codec or '?'}")
+        if self.largura > preset.largura or self.altura > preset.altura:
+            motivos.append(f"{self.largura}x{self.altura}")
+        teto = teto_bitrate(self, preset)
+        if self.video_kbps <= 0:
+            motivos.append("bitrate desconhecido")
+        elif self.video_kbps > teto * FOLGA_REMUX:
+            motivos.append(f"{self.video_kbps} kbps (teto {teto})")
+        if self.tamanho_remux_mb() > LIMITE_FAT32_MB:
+            motivos.append("passaria de 4 GB")
+        if self.profile.lower().replace("constrained ", "") not in ("baseline", "main", "high"):
+            motivos.append(f"profile {self.profile or '?'}")
+        if self.codec_audio != "aac":
+            motivos.append(f"audio {self.codec_audio}" if self.codec_audio else "sem audio")
+        if self.fps > FPS_MAX + 0.5:
+            motivos.append(f"{self.fps:.0f} fps")
+        if self.b_frames > BFRAMES_MAX:
+            motivos.append(f"b-frames {self.b_frames}")
+        if self.audio_kbps > AUDIO_BITRATE + 40:
+            motivos.append(f"audio {self.audio_kbps} kbps")
+        if self.refs is None:
+            motivos.append("refs desconhecido")
+        elif self.refs > REFS_MAX:
+            motivos.append(f"refs {self.refs}")
+        return motivos
 
 
 def inspecionar(caminho: Path) -> Video:
@@ -302,6 +323,57 @@ def inspecionar(caminho: Path) -> Video:
         audio_kbps=audio_kbps,
         video_kbps=video_kbps,
     )
+
+
+def listar_videos(caminhos: list[Path]) -> list[Path]:
+    """Abre as pastas: entram os videos do primeiro nivel, em ordem de nome.
+
+    Sem recursao de proposito - uma pasta "convertidos/" dentro da origem
+    seria convertida de novo. Arquivos passados um a um entram como vieram,
+    para quem chamou poder avisar dos que nao existem.
+    """
+    saida = []
+    for caminho in caminhos:
+        if caminho.is_dir():
+            saida += sorted(
+                (p for p in caminho.iterdir() if p.is_file() and p.suffix.lower() in EXTENSOES),
+                key=lambda p: p.name.casefold(),
+            )
+        else:
+            saida.append(caminho)
+    return saida
+
+
+def descrever(v: Video, preset: Preset) -> str:
+    """O que a conversao vai fazer com o video, numa linha para a fila."""
+    motivos = v.motivos_reencode(preset)
+    if not motivos:
+        return "ja no padrao: so remux"
+    return "converter: " + ", ".join(motivos)
+
+
+def ordem_de_conversao(videos: list[Video], preset: Preset) -> list[int]:
+    """Indices na ordem de conversao: primeiro os que so remuxam.
+
+    O remux leva segundos; deixa-los no fim faria quem quer levar alguns
+    videos ja para o carro esperar a fila de reencodes inteira.
+    """
+    prontos = [i for i, v in enumerate(videos) if v.esta_conforme(preset)]
+    return prontos + [i for i, v in enumerate(videos) if not v.esta_conforme(preset)]
+
+
+def resumir_plano(videos: list[Video], preset: Preset, erros: int = 0) -> str:
+    remux = [v for v in videos if v.esta_conforme(preset)]
+    reencode = [v for v in videos if not v.esta_conforme(preset)]
+    partes = [
+        plural(len(remux), "ja no padrao (so remux)", "ja no padrao (so remux)"),
+        plural(len(reencode), "para converter", "para converter"),
+    ]
+    if reencode:
+        partes[-1] += f" ({formatar_tempo(sum(v.duracao for v in reencode))} de video)"
+    if erros:
+        partes.append(plural(erros, "ilegivel", "ilegiveis"))
+    return ", ".join(partes)
 
 
 def calcular_escala(v: Video, preset: Preset) -> tuple[int, int] | None:
@@ -533,23 +605,11 @@ def _montar_gui(iniciais: list[Path] | None = None):
         QWidget,
     )
 
-    EXTENSOES = (
-        ".mp4",
-        ".mkv",
-        ".avi",
-        ".mov",
-        ".wmv",
-        ".flv",
-        ".webm",
-        ".m4v",
-        ".mpg",
-        ".mpeg",
-        ".ts",
-        ".3gp",
-    )
-
     FILA, ANDAMENTO, OK, ERRO = range(4)
     COR_ESTADO = {OK: "#3a9d5d", ERRO: "#d04437"}
+    # quanto um remux pesa na barra e na estimativa de tempo, perto de um
+    # reencode do mesmo video: copiar o stream e' dezenas de vezes mais rapido
+    PESO_REMUX = 0.03
 
     class LinhaDaFila(QStyledItemDelegate):
         """Desenha cada video em duas linhas: nome em cima, estado embaixo.
@@ -647,14 +707,38 @@ def _montar_gui(iniciais: list[Path] | None = None):
             )
             pintor.restore()
 
+    class Analisador(QThread):
+        """Sonda os videos fora da thread da janela: numa pasta de 60 arquivos
+        sao uns 8 s de ffprobe e mediainfo, que travariam a interface."""
+
+        analisado = pyqtSignal(str, object, str)  # caminho, Video ou None, erro
+
+        def __init__(self, caminhos: list[Path]):
+            super().__init__()
+            self.caminhos = caminhos
+            self._cancelado = False
+
+        def cancelar(self):
+            self._cancelado = True
+
+        def run(self):
+            for caminho in self.caminhos:
+                if self._cancelado:
+                    return
+                try:
+                    self.analisado.emit(str(caminho), inspecionar(caminho), "")
+                except Exception as e:
+                    self.analisado.emit(str(caminho), None, str(e) or type(e).__name__)
+
     class Conversao(QThread):
         progresso = pyqtSignal(int, float)
         concluido = pyqtSignal(int, bool, str)
         terminou = pyqtSignal()
 
-        def __init__(self, arquivos: list[Path], pasta_saida: Path, usar_gpu: bool, preset: Preset):
+        def __init__(self, fila: list[tuple[int, Video]], pasta_saida: Path, usar_gpu: bool, preset: Preset):
+            """fila: (indice na lista, video ja analisado), na ordem de conversao."""
             super().__init__()
-            self.arquivos = arquivos
+            self.fila = fila
             self.pasta_saida = pasta_saida
             self.usar_gpu = usar_gpu
             self.preset = preset
@@ -664,11 +748,11 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self._cancelado = True
 
         def run(self):
-            for i, caminho in enumerate(self.arquivos):
+            for i, v in self.fila:
                 if self._cancelado:
                     break
+                caminho = v.caminho
                 try:
-                    v = inspecionar(caminho)
                     destino = self.pasta_saida / (nome_para_fat32(caminho.stem) + ".mp4")
                     if destino.resolve() == caminho.resolve():
                         destino = destino.with_name(destino.stem + "_carro.mp4")
@@ -699,6 +783,11 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self.setAcceptDrops(True)
 
             self.arquivos: list[Path] = []
+            # resultado da analise, na mesma posicao de self.arquivos:
+            # o Video, ou None com o erro em self.erros ("" = ainda analisando)
+            self.videos: list[Video | None] = []
+            self.erros: list[str] = []
+            self.analisadores: list[Analisador] = []
             self.pasta_saida = pasta_videos_padrao()
             self.usar_gpu = tem_vaapi()
             self.tarefa: Conversao | None = None
@@ -710,7 +799,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
             for pr in PRESETS:
                 self.combo.addItem(pr.nome, pr)
             self.combo.setCurrentIndex(PRESETS.index(PRESET_PADRAO))
-            self.combo.currentIndexChanged.connect(self.atualizar_status)
+            self.combo.currentIndexChanged.connect(self.ao_trocar_preset)
             self.rotulo_saida = QLabel()
             self.rotulo_saida.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self.rotulo_saida.setWordWrap(True)
@@ -720,20 +809,27 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self.tempo = QLabel()
             self.tempo.setVisible(False)
             self.status = QLabel()
+            self.plano = QLabel()
+            self.plano.setWordWrap(True)
 
             self.cronometro = QTimer(self)
             self.cronometro.setInterval(1000)
             self.cronometro.timeout.connect(self.atualizar_tempo)
             self.inicio: float | None = None
-            self.indice_atual = 0
+            # a conversao segue self.ordem (indices da lista, remux primeiro);
+            # self.posicao e' onde ela esta nessa ordem
+            self.ordem: list[int] = []
+            self.pesos: dict[int, float] = {}
+            self.posicao = 0
             self.fracao_atual = 0.0
-            self.duracoes: list[float] = []
             self.total_ok = 0
             self.total_falhas = 0
             self.cancelado = False
 
             b_add = QPushButton("Adicionar videos...")
             b_add.clicked.connect(self.escolher_arquivos)
+            b_add_pasta = QPushButton("Adicionar pasta...")
+            b_add_pasta.clicked.connect(self.escolher_pasta_origem)
             b_limpar = QPushButton("Limpar")
             b_limpar.clicked.connect(self.limpar)
             b_pasta = QPushButton("Pasta de saida...")
@@ -744,7 +840,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self.b_converter.clicked.connect(self.alternar)
 
             topo = QHBoxLayout()
-            for b in (b_add, b_limpar, b_pasta, b_abrir):
+            for b in (b_add, b_add_pasta, b_limpar, b_pasta, b_abrir):
                 topo.addWidget(b)
             topo.addStretch()
 
@@ -755,8 +851,9 @@ def _montar_gui(iniciais: list[Path] | None = None):
 
             layout.addLayout(topo)
             layout.addLayout(linha_preset)
-            layout.addWidget(QLabel("Arraste os videos para a lista:"))
+            layout.addWidget(QLabel("Arraste videos ou pastas para a lista:"))
             layout.addWidget(self.lista, 1)
+            layout.addWidget(self.plano)
             layout.addWidget(self.rotulo_saida)
             layout.addWidget(self.barra_geral)
             layout.addWidget(self.tempo)
@@ -787,8 +884,13 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 e.acceptProposedAction()
 
         def dropEvent(self, e):
-            caminhos = [Path(u.toLocalFile()) for u in e.mimeData().urls()]
+            caminhos = listar_videos([Path(u.toLocalFile()) for u in e.mimeData().urls()])
             self.adicionar([p for p in caminhos if p.is_file() and p.suffix.lower() in EXTENSOES])
+
+        def escolher_pasta_origem(self):
+            pasta = QFileDialog.getExistingDirectory(self, "Pasta com videos", str(Path.home()))
+            if pasta:
+                self.adicionar(listar_videos([Path(pasta)]))
 
         def escolher_arquivos(self):
             filtro = "Videos (" + " ".join(f"*{e}" for e in EXTENSOES) + ")"
@@ -796,16 +898,93 @@ def _montar_gui(iniciais: list[Path] | None = None):
             self.adicionar([Path(n) for n in nomes])
 
         def adicionar(self, novos: list[Path]):
+            """Poe na fila e manda analisar: o plano aparece antes de converter."""
+            if self.convertendo():
+                return
+            aceitos = []
             for p in novos:
-                if p not in self.arquivos:
+                if p not in self.arquivos and p not in aceitos:
+                    aceitos.append(p)
                     self.arquivos.append(p)
-                    self.duracoes.append(duracao_rapida(p))
+                    self.videos.append(None)
+                    self.erros.append("")
                     item = QListWidgetItem(self.lista)
                     item.setToolTip(str(p))
                     item.setData(
                         Qt.ItemDataRole.UserRole,
-                        {"nome": p.name, "estado": FILA, "fracao": 0.0, "texto": "na fila"},
+                        {"nome": p.name, "estado": FILA, "fracao": 0.0, "texto": "analisando..."},
                     )
+            if aceitos:
+                tarefa = Analisador(aceitos)
+                tarefa.analisado.connect(self.ao_analisar)
+                tarefa.finished.connect(lambda t=tarefa: self.ao_fim_da_analise(t))
+                self.analisadores.append(tarefa)
+                tarefa.start()
+            self.atualizar_plano()
+
+        def analisando(self) -> bool:
+            return self.pendentes() > 0
+
+        def pendentes(self) -> int:
+            return sum(1 for v, e in zip(self.videos, self.erros, strict=True) if v is None and not e)
+
+        def convertendo(self) -> bool:
+            return bool(self.tarefa and self.tarefa.isRunning())
+
+        def ao_analisar(self, caminho: str, video, erro: str):
+            try:
+                i = self.arquivos.index(Path(caminho))
+            except ValueError:
+                return  # a lista foi limpa enquanto a analise rodava
+            self.videos[i], self.erros[i] = video, erro
+            self.descrever_linha(i)
+            self.atualizar_plano()
+
+        def ao_fim_da_analise(self, tarefa):
+            if tarefa in self.analisadores:
+                self.analisadores.remove(tarefa)
+
+        def aguardar_analise(self):
+            """Espera as analises em andamento (testes e fechamento da janela)."""
+            for tarefa in list(self.analisadores):
+                tarefa.wait()
+            QApplication.processEvents()
+
+        def descrever_linha(self, i: int):
+            v = self.videos[i]
+            if v is not None:
+                self.marcar(i, estado=FILA, fracao=0.0, texto=descrever(v, self.preset))
+            elif self.erros[i]:
+                self.marcar(i, estado=ERRO, fracao=0.0, texto=f"ilegivel: {self.erros[i]}")
+
+        def atualizar_plano(self):
+            if not self.arquivos:
+                self.plano.setText("")
+            elif self.analisando():
+                feitos = len(self.arquivos) - self.pendentes()
+                self.plano.setText(f"Analisando: {feitos} de {len(self.arquivos)}...")
+            else:
+                validos = [v for v in self.videos if v is not None]
+                erros = len(self.videos) - len(validos)
+                self.plano.setText("Plano: " + resumir_plano(validos, self.preset, erros))
+            if not self.convertendo():
+                self.b_converter.setEnabled(not self.analisando())
+                self.b_converter.setText("Analisando..." if self.analisando() else "Converter")
+
+        def ao_trocar_preset(self):
+            """O plano depende do preset: um 1080p e' remux no 1080p e reencode no 720p."""
+            self.atualizar_status()
+            if self.convertendo():
+                return
+            for i in range(len(self.arquivos)):
+                self.descrever_linha(i)
+            self.atualizar_plano()
+
+        def closeEvent(self, e):
+            for tarefa in list(self.analisadores):
+                tarefa.cancelar()
+            self.aguardar_analise()
+            super().closeEvent(e)
 
         def marcar(self, indice: int, **campos):
             """Atualiza o estado de uma linha; quem desenha e' LinhaDaFila."""
@@ -817,11 +996,15 @@ def _montar_gui(iniciais: list[Path] | None = None):
             item.setData(Qt.ItemDataRole.UserRole, dados)
 
         def limpar(self):
-            if self.tarefa and self.tarefa.isRunning():
+            if self.convertendo():
                 return
+            for tarefa in self.analisadores:
+                tarefa.cancelar()
             self.arquivos.clear()
-            self.duracoes.clear()
+            self.videos.clear()
+            self.erros.clear()
             self.lista.clear()
+            self.atualizar_plano()
 
         def escolher_pasta(self):
             pasta = QFileDialog.getExistingDirectory(self, "Pasta de saida", str(self.pasta_saida.parent))
@@ -849,35 +1032,46 @@ def _montar_gui(iniciais: list[Path] | None = None):
             if not self.arquivos:
                 QMessageBox.information(self, "CarVideo Converter", "Adicione ao menos um video.")
                 return
+            if self.analisando():
+                return
+            validos = [(i, v) for i, v in enumerate(self.videos) if v is not None]
+            if not validos:
+                QMessageBox.information(self, "CarVideo Converter", "Nenhum video legivel na fila.")
+                return
             try:
                 self.pasta_saida.mkdir(parents=True, exist_ok=True)
             except OSError as e:
                 QMessageBox.critical(self, "CarVideo Converter", f"Nao consegui criar a pasta: {e}")
                 return
 
+            preset = self.preset
+            self.ordem = [validos[k][0] for k in ordem_de_conversao([v for _, v in validos], preset)]
+            self.pesos = {i: v.duracao * (PESO_REMUX if v.esta_conforme(preset) else 1.0) for i, v in validos}
             for i in range(self.lista.count()):
-                self.marcar(i, estado=FILA, fracao=0.0, texto="na fila")
+                self.descrever_linha(i)
             self.barra_geral.setVisible(True)
             self.barra_geral.setValue(0)
             self.tempo.setVisible(True)
             self.inicio = time.time()
-            self.indice_atual = 0
+            self.posicao = 0
             self.fracao_atual = 0.0
             self.total_ok = 0
-            self.total_falhas = 0
+            # os ilegiveis ja estao marcados na lista e contam como falha no aviso final
+            self.total_falhas = len(self.arquivos) - len(validos)
             self.cancelado = False
             self.cronometro.start()
             self.atualizar_tempo()
             self.b_converter.setText("Cancelar")
             self.combo.setEnabled(False)
-            self.tarefa = Conversao(list(self.arquivos), self.pasta_saida, self.usar_gpu, self.preset)
+            fila = [(i, self.videos[i]) for i in self.ordem]
+            self.tarefa = Conversao(fila, self.pasta_saida, self.usar_gpu, preset)
             self.tarefa.progresso.connect(self.ao_progredir)
             self.tarefa.concluido.connect(self.ao_concluir)
             self.tarefa.terminou.connect(self.ao_terminar)
             self.tarefa.start()
 
         def ao_progredir(self, indice: int, fracao: float):
-            self.indice_atual = indice
+            self.posicao = self.ordem.index(indice)
             self.fracao_atual = fracao
             self.marcar(indice, estado=ANDAMENTO, fracao=fracao, texto="convertendo")
             self.barra_geral.setValue(int(self.fracao_da_fila() * 100))
@@ -887,17 +1081,20 @@ def _montar_gui(iniciais: list[Path] | None = None):
             """Quanto da fila inteira ja foi feito, pesado pela duracao.
 
             Um clipe de 30s e um filme de duas horas nao valem a mesma coisa,
-            entao contar arquivos prontos daria uma barra que empaca. So caimos
-            na contagem por arquivo quando nenhuma duracao foi descoberta.
+            entao contar arquivos prontos daria uma barra que empaca. E o
+            remux pesa PESO_REMUX: sem isso os remux do comeco da fila
+            encheriam a barra em segundos e a estimativa de tempo despencaria.
+            So caimos na contagem por arquivo quando nenhuma duracao foi
+            descoberta.
             """
-            if not self.arquivos:
+            if not self.ordem:
                 return 0.0
-            total = sum(self.duracoes)
+            total = sum(self.pesos.get(i, 0.0) for i in self.ordem)
             if total <= 0:
-                return min((self.indice_atual + self.fracao_atual) / len(self.arquivos), 1.0)
-            feito = sum(self.duracoes[: self.indice_atual])
-            if self.indice_atual < len(self.duracoes):
-                feito += self.fracao_atual * self.duracoes[self.indice_atual]
+                return min((self.posicao + self.fracao_atual) / len(self.ordem), 1.0)
+            feito = sum(self.pesos.get(i, 0.0) for i in self.ordem[: self.posicao])
+            if self.posicao < len(self.ordem):
+                feito += self.fracao_atual * self.pesos.get(self.ordem[self.posicao], 0.0)
             return min(feito / total, 1.0)
 
         def atualizar_tempo(self):
@@ -910,7 +1107,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 return
             decorrido = time.time() - self.inicio
             partes = [
-                f"Arquivo {min(self.indice_atual + 1, len(self.arquivos))} de {len(self.arquivos)}",
+                f"Arquivo {min(self.posicao + 1, len(self.ordem))} de {len(self.ordem)}",
                 f"decorrido {formatar_tempo(decorrido)}",
             ]
             fracao = self.fracao_da_fila()
@@ -941,8 +1138,8 @@ def _montar_gui(iniciais: list[Path] | None = None):
                 self.barra_geral.setValue(100)
             self.tempo.setText(f"Tempo total: {formatar_tempo(gasto)}")
             self.combo.setEnabled(True)
-            self.b_converter.setEnabled(True)
-            self.b_converter.setText("Converter")
+            self.tarefa.wait()
+            self.atualizar_plano()
             self.status.setText(f"Terminado. Arquivos em {self.pasta_saida}")
             self.avisar_fim(gasto)
 
@@ -994,7 +1191,7 @@ def _montar_gui(iniciais: list[Path] | None = None):
         app.setWindowIcon(icone)
     janela = Janela()
     if iniciais:
-        janela.adicionar([p for p in iniciais if p.is_file()])
+        janela.adicionar([p for p in listar_videos(iniciais) if p.is_file()])
     return app, janela
 
 
@@ -1019,18 +1216,35 @@ def _cli(argumentos: list[str]) -> int:
     print(f"preset: {preset.nome}")
     usar_gpu = tem_vaapi()
     saida = Path.cwd() / "convertidos"
-    saida.mkdir(exist_ok=True)
     falhas = 0
-    for bruto in argumentos:
-        caminho = Path(bruto)
+
+    # primeiro a varredura: o plano inteiro aparece antes do primeiro ffmpeg,
+    # e quem viu que nao vale a pena pode parar com Ctrl+C sem perder nada
+    arquivos = listar_videos([Path(a) for a in argumentos])
+    print(f"analisando {plural(len(arquivos), 'video', 'videos')}...", flush=True)
+    videos = []
+    for caminho in arquivos:
         if not caminho.is_file():
-            print(f"nao encontrei: {caminho}", file=sys.stderr)
+            print(f"  nao encontrei: {caminho}", file=sys.stderr)
             falhas += 1
             continue
         try:
             v = inspecionar(caminho)
-            destino = saida / (nome_para_fat32(caminho.stem) + ".mp4")
-            print(f"{caminho.name} -> {destino.name}", flush=True)
+        except Exception as e:
+            print(f"  ilegivel: {caminho.name}: {e}", file=sys.stderr)
+            falhas += 1
+            continue
+        videos.append(v)
+        print(f"  {caminho.name}: {descrever(v, preset)}")
+    print("plano: " + resumir_plano(videos, preset, falhas), flush=True)
+
+    if videos:
+        saida.mkdir(exist_ok=True)
+    for n, i in enumerate(ordem_de_conversao(videos, preset), 1):
+        v = videos[i]
+        try:
+            destino = saida / (nome_para_fat32(v.caminho.stem) + ".mp4")
+            print(f"[{n}/{len(videos)}] {v.caminho.name} -> {destino.name}", flush=True)
             aviso = converter(
                 v,
                 destino,
@@ -1038,7 +1252,7 @@ def _cli(argumentos: list[str]) -> int:
                 preset,
                 ao_progredir=lambda p: print(f"\r  {int(p * 100):3d}%", end="", flush=True),
             )
-            print("\r  100% pronto")
+            print("\r  100% pronto" + (" (so remuxado)" if v.esta_conforme(preset) else ""))
             if aviso:
                 print(f"  aviso: {aviso}")
         except Exception as e:
