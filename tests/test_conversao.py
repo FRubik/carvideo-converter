@@ -98,6 +98,37 @@ class TestConversao(unittest.TestCase):
             v = sondar(saida)["video"]
             self.assertEqual((v["codec_name"], v["width"], v["height"]), ("h264", 1280, 720))
 
+    @unittest.skipUnless(TEM_MEDIAINFO, "sem mediainfo nada passa no bypass")
+    def test_cli_pasta_analisa_e_remuxa_primeiro(self):
+        with tempfile.TemporaryDirectory(prefix="carvideo-cli-") as cwd:
+            pasta = Path(cwd) / "origem"
+            pasta.mkdir()
+            gerar_video(pasta / "a bruto.mkv", 640, 360, 30, segundos=1)
+            # um arquivo que o próprio conversor gerou já está no padrão
+            cv.converter(cv.inspecionar(self.origem), pasta / "b pronto.mp4", False, cv.PRESET_PADRAO)
+            (pasta / "sub").mkdir()
+            gerar_video(pasta / "sub" / "ignorado.mkv", 320, 180, 30, segundos=1)
+
+            proc = subprocess.run(
+                [sys.executable, str(RAIZ / "carvideo_converter.py"), "--cli", str(pasta)],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "LC_ALL": "C"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            saida = proc.stdout
+            self.assertIn("analisando 2 videos", saida)
+            self.assertIn("b pronto.mp4: ja no padrao: so remux", saida)
+            self.assertIn("a bruto.mkv: converter:", saida)
+            self.assertIn("plano: 1 ja no padrao (so remux), 1 para converter", saida)
+            # o plano vem inteiro antes da primeira conversão, e o remux vai primeiro
+            self.assertLess(saida.index("plano:"), saida.index("[1/2] b pronto.mp4"))
+            self.assertLess(saida.index("[1/2] b pronto.mp4"), saida.index("[2/2] a bruto.mkv"))
+            self.assertIn("pronto (so remuxado)", saida)
+            convertidos = sorted(p.name for p in (Path(cwd) / "convertidos").iterdir())
+            self.assertEqual(convertidos, ["a bruto.mp4", "b pronto.mp4"])
+
     def test_cli_arquivo_inexistente(self):
         with tempfile.TemporaryDirectory(prefix="carvideo-cli-") as cwd:
             proc = subprocess.run(

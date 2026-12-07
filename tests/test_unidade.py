@@ -1,5 +1,6 @@
 """Regras de negócio do conversor, sem ffmpeg: escala, bitrate, bypass e nomes."""
 
+import tempfile
 import unittest
 from contextlib import redirect_stderr
 from io import StringIO
@@ -130,6 +131,48 @@ class TestEstaConforme(unittest.TestCase):
         ):
             with self.subTest(**campos):
                 self.assertFalse(video(**campos).esta_conforme(P720))
+
+
+class TestMotivosReencode(unittest.TestCase):
+    def test_pronto_nao_tem_motivo(self):
+        self.assertEqual(video().motivos_reencode(P720), [])
+        self.assertEqual(cv.descrever(video(), P720), "ja no padrao: so remux")
+
+    def test_lista_cada_motivo(self):
+        v = video(codec="hevc", b_frames=2, refs=4, codec_audio="")
+        self.assertEqual(v.motivos_reencode(P720), ["codec hevc", "sem audio", "b-frames 2", "refs 4"])
+        self.assertEqual(cv.descrever(v, P720), "converter: codec hevc, sem audio, b-frames 2, refs 4")
+
+    def test_bitrate_e_refs_desconhecidos(self):
+        motivos = video(video_kbps=0, refs=None).motivos_reencode(P720)
+        self.assertEqual(motivos, ["bitrate desconhecido", "refs desconhecido"])
+
+    def test_bitrate_acima_do_teto_da_resolucao(self):
+        motivos = video(largura=854, altura=480, video_kbps=3000).motivos_reencode(P720)
+        self.assertEqual(motivos, ["3000 kbps (teto 1000)"])
+
+
+class TestPlano(unittest.TestCase):
+    def test_remux_primeiro_mantendo_a_ordem(self):
+        videos = [video(refs=4), video(), video(b_frames=2), video()]
+        self.assertEqual(cv.ordem_de_conversao(videos, P720), [1, 3, 0, 2])
+
+    def test_resumo(self):
+        videos = [video(), video(refs=4, duracao=3600), video(codec="hevc", duracao=1800)]
+        self.assertEqual(
+            cv.resumir_plano(videos, P720, erros=1),
+            "1 ja no padrao (so remux), 2 para converter (1:30:00 de video), 1 ilegivel",
+        )
+        self.assertEqual(cv.resumir_plano([video()], P720), "1 ja no padrao (so remux), 0 para converter")
+
+    def test_listar_videos_abre_so_o_primeiro_nivel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = Path(tmp)
+            for nome in ("b.MKV", "a.mp4", "notas.txt", "sub/c.mp4"):
+                (pasta / nome).parent.mkdir(exist_ok=True)
+                (pasta / nome).write_text("")
+            avulso = Path("nao-existe.avi")
+            self.assertEqual(cv.listar_videos([pasta, avulso]), [pasta / "a.mp4", pasta / "b.MKV", avulso])
 
 
 class TestMontarComando(unittest.TestCase):

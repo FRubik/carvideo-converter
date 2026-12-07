@@ -94,7 +94,19 @@ carvideo-converter                                # GUI
 carvideo-converter video.mkv                      # GUI with the queue ready
 carvideo-converter --cli video.mkv                # converts in the terminal
 carvideo-converter --cli --preset 1080p video.mkv
+carvideo-converter --cli ~/Videos/folder/         # the whole folder
 ```
+
+A folder goes in whole, first level only (subfolders are left out). In the GUI,
+use **Adicionar pasta...** (add folder) or drag the folder onto the list.
+
+**Analysis first, then the work.** Before converting anything, the program
+reads every video and shows the plan: each line says whether the video is
+already in the car's format (remux only, seconds) or why it will be converted
+(`converter: codec hevc, refs 4`), and below the list comes the summary — how
+many are remuxes, how many are conversions and how many hours of video go to
+the re-encode. When converting, the remuxes go first. The plan follows the
+preset: change the quality and it is redone at once, without analysing again.
 
 Video types are registered in the `.desktop` file, so **Open with → CarVideo
 Converter** works from the file manager.
@@ -136,7 +148,8 @@ the stick.
 - **File names.** Strips accents and the characters FAT32 rejects, which is where
   the unit usually gets lost.
 - **Needless re-encodes.** A file that is already in the right format is only
-  remuxed, in seconds instead of half an hour. "Right format" includes the
+  remuxed (the streams copied to the output folder under a FAT32-safe name; the
+  original stays where it is), in seconds instead of half an hour. "Right format" includes the
   bitrate: a 720p at 5500 kbps plays, but is re-encoded anyway, because copying
   it would deliver a file 2x bigger than the converter would make. Up to 25%
   above the resolution's ceiling is still just a remux, because there the gain
